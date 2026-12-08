@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inventory-tracker-lite"
+version = "0.1.0"
+description = "零依赖的轻量库存跟踪工具：商品导入、出入库记账、低库存预警、周转与滞销分析、补货建议报表"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "inventory-tracker-lite contributors" }]
+keywords = ["inventory", "stock", "reorder", "turnover", "ecommerce"]
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
