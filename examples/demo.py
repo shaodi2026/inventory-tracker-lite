@@ -10,12 +10,22 @@ from inventory_tracker import (
     InventoryLedger,
     Movement,
     MovementType,
+    MultiWarehouse,
+    Transfer,
+    analyze_aging,
     analyze_turnover,
+    classify_abc,
+    diff_snapshots,
+    forecast_all,
     generate_reorder_suggestions,
     import_products_csv_text,
+    leadtime_alerts,
     low_stock_alerts,
+    plan_reorder,
     render_csv_report,
     render_markdown_report,
+    run_cycle_count,
+    take_snapshot,
 )
 
 PRODUCTS_CSV = """sku,name,safety_stock,initial_stock,unit_cost,category
@@ -61,6 +71,55 @@ def main() -> None:
     print(render_markdown_report(alerts, turnover, suggestions, END_DATE))
     print("补货建议 CSV:")
     print(render_csv_report(suggestions), end="")
+
+    print()
+    print("=== v2: 补货点与 EOQ ===")
+    for plan in plan_reorder(result.products, ledger, period_days=30, end_date=END_DATE):
+        print(f"{plan.sku} 余额={plan.balance} ROP={plan.reorder_point} EOQ={plan.eoq} 安全库存={plan.safety_stock} 需补货={plan.needs_reorder} 建议量={plan.suggested_order_qty}")
+
+    print()
+    print("=== v2: ABC 分类 ===")
+    for record in classify_abc(result.products, ledger, period_days=30, end_date=END_DATE):
+        print(f"{record.sku} {record.abc_class.value} 类 年金额={record.annual_value} 累计占比={record.cumulative_share:.2%}")
+
+    print()
+    print("=== v2: 交期预警 ===")
+    for alert in leadtime_alerts(result.products, ledger, period_days=30, end_date=END_DATE, lead_time_days=7):
+        print(f"{alert.sku} 余额={alert.balance} 覆盖天数={alert.days_of_cover} 等级={alert.level.value} 缺口={alert.shortfall}")
+
+    print()
+    print("=== v2: 库龄与死库存 ===")
+    for record in analyze_aging(result.products, ledger, period_days=90, end_date=END_DATE):
+        print(f"{record.sku} 余额={record.balance} 库龄={record.age_days}天 分桶={record.bucket} 占用={record.tied_value} 死库存={record.is_dead}")
+
+    print()
+    print("=== v2: SES 需求预测 ===")
+    for forecast in forecast_all(ledger, sorted(result.products), period_days=30, end_date=END_DATE, horizon_days=14):
+        print(f"{forecast.sku} alpha={forecast.alpha} 日预测={forecast.daily_forecast} 14天总量={forecast.horizon_total} 回测MAE={forecast.backtest_mae}")
+
+    print()
+    print("=== v2: 多仓调拨（守恒） ===")
+    warehouse = MultiWarehouse(result.products, ("WH-A", "WH-B"))
+    before_total = warehouse.total_balance("SKU-001")
+    source, target = warehouse.transfer(Transfer("SKU-001", "WH-A", "WH-B", 25, END_DATE))
+    print(f"SKU-001 WH-A={source} WH-B={target} 总量 {before_total} -> {warehouse.total_balance('SKU-001')}")
+
+    print()
+    print("=== v2: 盘点差异 ===")
+    report = run_cycle_count(result.products, ledger, {"SKU-001": 58, "SKU-002": 5, "SKU-004": 1}, END_DATE)
+    for row in report.rows:
+        print(f"{row.sku} 账面={row.expected} 实盘={row.counted} 差异={row.variance} 状态={row.status}")
+    print(f"准确率={report.accuracy_rate} 损耗金额={report.shrinkage_value}")
+
+    print()
+    print("=== v2: 快照差异 ===")
+    snap_before = take_snapshot(result.products, ledger, END_DATE)
+    ledger.apply(Movement("SKU-002", MovementType.IN, 40, END_DATE, "补货"))
+    snap_after = take_snapshot(result.products, ledger, END_DATE)
+    diff = diff_snapshots(snap_before, snap_after)
+    for sku, before_qty, after_qty, delta in diff.changed:
+        print(f"{sku}: {before_qty} -> {after_qty} ({delta:+d})")
+    print(f"总量变化={diff.units_delta:+d} 价值变化={diff.value_delta:+.2f}")
 
 
 if __name__ == "__main__":

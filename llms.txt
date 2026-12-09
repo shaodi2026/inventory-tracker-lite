@@ -1,0 +1,45 @@
+# inventory-tracker-lite
+
+定位：零依赖轻量库存跟踪工具（v2.0.0），商品与流水 CSV 导入、出入库记账、低库存与交期预警、补货点/EOQ、ABC 分类、库龄与死库存、多仓调拨、盘点差异、SES 需求预测与 JSON 快照。
+
+## 功能清单
+- 商品导入与 SKU 校验：3-32 位规则、重复与坏行逐行报错；流水 CSV 导入坏行收集行号（v2）
+- 出入库记账：入库/出库/调整，默认禁止负库存，可切异常标记模式
+- 低库存预警：安全库存四级分级；交期预警按覆盖天数 vs 交期分级并给缺口（v2）
+- 补货点与 EOQ（v2）：安全库存 z×σ×√交期（服务水平求 z）、ROP、经济订货批量、年总成本
+- ABC 分类（v2）：年使用金额分级，切分点可配，跨界商品计入上一档，附盘点周期
+- 库龄与死库存（v2）：0-30/31-60/61-90/90+ 分桶，死库存按占用金额排序
+- 多仓调拨（v2）：(仓库, SKU) 余额矩阵，调拨严格守恒，源仓建议
+- 盘点差异（v2）：账面 vs 实盘、损耗金额、准确率，差异可转调整流水
+- SES 需求预测（v2）：指数平滑，alpha 由一步回测 MAE 选优，附朴素基线
+- 快照与差异（v2）：JSON 快照归档，diff 给出 SKU 增减与价值变化
+- 周转与滞销分析、补货建议 Markdown/CSV 报表
+- CLI（v2）：import-check/alerts/reorder/abc/aging/forecast/snapshot/diff/cycle-count/report 子命令
+- 零依赖：Python 3.11+ 标准库
+
+## 测试
+- 185 个 unittest 测试全部通过，含调拨守恒、ABC 暴力对照、EOQ 闭式对照、快照差异集合对照、SES 选参对照等随机测试（固定种子）
+- 运行：PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+## 性能基准（本机实测 2026-12-10）
+- 200 SKU、10,000 笔流水：记账 0.004s，报表 0.162s，补货 0.231s，ABC/库龄 0.162s，预测/快照 0.525s，合计 1.084s，吞吐 9,229 笔/秒
+- 复跑：PYTHONPATH=src python3 benchmarks/bench.py
+
+## 快速上手
+```bash
+PYTHONPATH=src python3 examples/demo.py
+PYTHONPATH=src python3 -m inventory_tracker reorder products.csv --movements movements.csv --lead-time 7
+PYTHONPATH=src python3 -m inventory_tracker report products.csv --movements movements.csv --out report.md
+```
+
+## FAQ 摘要
+- 坏行：逐行报告行号与原因，好行照常导入；import-check 可先校验
+- 负库存：默认抛错不记账；allow_negative=True 时记账并记异常清单
+- 补货点 vs 旧建议：v2 按需求波动算安全库存并给成本最优 EOQ
+- ABC 口径：年使用金额降序，累计前占比判定，默认 80%/95%
+- 死库存：余额>0、库龄≥90 天（可配）、窗口内零出库
+- alpha 选择：0.1-0.9 网格一步回测 MAE 最小者，误差表可复核
+- 快照：JSON 归档任意时刻状态，diff 对比两份快照
+
+## 许可证
+MIT
